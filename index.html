@@ -1745,7 +1745,7 @@
     const extraRows = `
       <tr>
         <td class="an">おしゃべり</td>
-        <td class="subs"><a onclick="openBoard('talk')">雑談</a><a onclick="openBoard('info')">情報</a><a onclick="openBoard('column')">みんなの体験記</a></td>
+        <td class="subs">${CATS.map(c => `<a${prefClass(c.id) ? ` class="${prefClass(c.id)}"` : ''} onclick="openBoard('${c.id}')">${c.name}</a>`).join('')}</td>
       </tr>
       <tr>
         <td class="an" style="white-space:normal">運営からのお知らせ</td>
