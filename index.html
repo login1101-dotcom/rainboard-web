@@ -1614,7 +1614,24 @@
     }catch(e){ store[area]=store[area]||[]; }
     loading=false; if(cur===area){ renderPosts(); renderNav(); }
   }
+  // 返信（コメント）も1件の投稿として色分けに数える（地域ごとの返信数）
+  let replyCountByArea = {};
+  async function fetchReplyCounts() {
+    try {
+      const [pr, cr] = await Promise.all([
+        fetch(SUPA_URL + '/rest/v1/posts?select=id,area', { headers: SUPA_HEAD }),
+        fetch(SUPA_URL + '/rest/v1/comments?select=post_id', { headers: SUPA_HEAD })
+      ]);
+      const posts = await pr.json(), comments = await cr.json();
+      if (!Array.isArray(posts) || !Array.isArray(comments)) return;
+      const areaOf = {}; posts.forEach(x => { areaOf[x.id] = x.area; });
+      const m = {}; comments.forEach(c => { const a = areaOf[c.post_id]; if (a) m[a] = (m[a] || 0) + 1; });
+      replyCountByArea = m;
+      renderPicker();
+    } catch(e) { console.error(e); }
+  }
   async function fetchGlobalPostCounts() {
+    fetchReplyCounts();
     try {
       const u = SUPA_URL + '/rest/v1/posts?select=area';
       const r = await fetch(u, { headers: SUPA_HEAD });
@@ -1648,7 +1665,7 @@
     }
   }
   function prefClass(pref) {
-    const count = postsOf(pref).length;
+    const count = postsOf(pref).length + (replyCountByArea[pref] || 0);
     if (count === 0) return '';
     if (count === 1) return 'pref-stage-1';
     if (count === 2) return 'pref-stage-2';
@@ -2263,7 +2280,7 @@
          body:JSON.stringify({post_id:replyPostNo, name:(nameEl.value||'').trim()||null, body})});
       const rows=await r.json();
       if(!r.ok || !rows[0]){ toast('返信の送信に失敗しました。'); }
-      else { bodyEl.value=''; nameEl.value=''; loadReplies(replyPostNo); toast('返信しました。'); }
+      else { bodyEl.value=''; nameEl.value=''; loadReplies(replyPostNo); fetchReplyCounts(); toast('返信しました。'); }
     }catch(e){ toast('通信エラーで返信できませんでした。'); }
     finally{ if(btn){ btn.disabled=false; btn.textContent='返信する'; } }
   }
