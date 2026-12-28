@@ -473,6 +473,7 @@
     border-radius:5px;padding:1px 7px;white-space:nowrap}
   .post .who{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:right}
   .post .when{font-size:11.5px;color:var(--faint);white-space:nowrap}
+  .x-new{display:inline-block;margin-left:6px;background:#e11d48;color:#fff;font-size:10px;font-weight:900;line-height:1;padding:2px 5px;border-radius:8px;letter-spacing:.02em;vertical-align:middle;align-self:center}
   .post .new{font-size:9.5px;font-weight:800;color:#fff;background:var(--amber);
     border-radius:4px;padding:1px 5px;letter-spacing:.04em}
   .post .body{display:none;padding:2px 16px 15px 75px;font-size:14px;white-space:pre-wrap;
@@ -1149,6 +1150,9 @@
           </button>
         </div>
       </div>
+      <div id="oshiRule" class="hidden" style="font-size:12px;line-height:1.7;color:var(--muted);margin:6px auto;max-width:700px">
+        紹介できるのは、<b>本人が自分で公開している18歳以上の人</b>だけです。本名・住所などの個人情報、画像の無断転載は禁止です。本人から依頼があれば削除します（<a href="https://x.com/lgbtq_rainboard" target="_blank" rel="noopener noreferrer">公式X</a>のDMへ）。
+      </div>
       <div class="board-actions" id="boardActions" style="display:none">
         <div class="caution" id="cautionBox">
           <span class="caution-collapsed">⚠️ 投稿時の禁止事項について</span>
@@ -1518,7 +1522,11 @@
     }
     return `<svg viewBox="${AREA_VB}" class="jmap" xmlns="http://www.w3.org/2000/svg">${off}${on}</svg>`;
   }
-  const CATS = [{id:'talk',name:'雑談'},{id:'info',name:'情報'},{id:'column',name:'みんなの体験記'}];
+  const TALK_CATS = [{id:'talk',name:'雑談'},{id:'info',name:'情報'},{id:'column',name:'みんなの体験記'}];
+  // 推しXメン：XのURLを貼って紹介する掲示板（idは表示名と同じ）
+  const OSHI_CATS = ['推し男の娘','推し女装','推しニューハーフ'].map(n=>({id:n,name:n}));
+  const CATS = [...TALK_CATS, ...OSHI_CATS];
+  function isOshi(id){ return OSHI_CATS.some(c=>c.id===id); }
   const TAGS = {
     tachi:{name:'タチ',bg:'#E4EEFA',fg:'#2F6FA8'},
     uke:{name:'ウケ',bg:'#FCE7EC',fg:'#C0396A'},
@@ -1688,7 +1696,7 @@
     '鳥取':'TT','島根':'SN','岡山':'OY','広島':'HS','山口':'YG',
     '徳島':'TM','香川':'KA','愛媛':'EH','高知':'KO',
     '福岡':'FO','大分':'OI','佐賀':'SA','長崎':'NS','熊本':'KU','宮崎':'MZ','鹿児島':'KG',
-    '沖縄':'ON','talk':'TA'
+    '沖縄':'ON','talk':'TA','推し男の娘':'MU','推し女装':'JS','推しニューハーフ':'NH'
   };
   let seqMap = {};
   function assignSeq(area, idsAsc){ const c=AREA_CODE[area]||'XX'; idsAsc.forEach((id,i)=>{ seqMap[id]=c+String(i+1).padStart(3,'0'); }); }
@@ -1758,11 +1766,15 @@
       btnHtml = `<button class="set-myarea-btn" onclick="toggleMyAreaMode()"><span class="pc-text">マイエリアを設定</span><span class="sp-text">マイエリア設定</span></button>`;
     }
 
-    // 地域リストの下に付ける3行（おしゃべり・お知らせ・禁止事項）
+    // 地域リストの下に付ける行（おしゃべり・お知らせ・公式X・禁止事項）
     const extraRows = `
       <tr>
         <td class="an">おしゃべり</td>
-        <td class="subs">${CATS.map(c => `<a${prefClass(c.id) ? ` class="${prefClass(c.id)}"` : ''} onclick="openBoard('${c.id}')">${c.name}</a>`).join('')}</td>
+        <td class="subs">${TALK_CATS.map(c => `<a${prefClass(c.id) ? ` class="${prefClass(c.id)}"` : ''} onclick="openBoard('${c.id}')">${c.name}</a>`).join('')}</td>
+      </tr>
+      <tr>
+        <td class="an">推しXメン</td>
+        <td class="subs">${OSHI_CATS.map(c => `<a${prefClass(c.id) ? ` class="${prefClass(c.id)}"` : ''} onclick="markSeen('rbOshiSeen',this);openBoard('${c.id}')">${c.name}</a>`).join('')}${newBadge('rbOshiSeen')}</td>
       </tr>
       <tr>
         <td class="an" style="white-space:normal">運営からのお知らせ</td>
@@ -1770,7 +1782,7 @@
       </tr>
       <tr>
         <td class="an">公式X</td>
-        <td class="subs"><a href="https://x.com/lgbtq_rainboard" target="_blank" rel="noopener noreferrer">@lgbtq_rainboard を見る</a></td>
+        <td class="subs"><a href="https://x.com/lgbtq_rainboard" target="_blank" rel="noopener noreferrer" onclick="markSeen('rbXSeen',this)">@lgbtq_rainboard を見る</a>${newBadge('rbXSeen')}</td>
       </tr>
       <tr>
         <td class="an">禁止事項</td>
@@ -2020,12 +2032,12 @@
     const isCatBoard=CATS.some(c=>c.id===id);
     const regB=AREAS.find(a=>a.id===regionOf(id));
     const cat=CATS.find(c=>c.id===id);
-    const mid=isCatBoard?'おしゃべり':(regB?regB.name:'');
+    const mid=isOshi(id)?'推しXメン':isCatBoard?'おしゃべり':(regB?regB.name:'');
     const boardName=(isCatBoard?(cat?cat.name:id):id)+'の掲示板';
     crumbCtx={
       mid:mid,
       items: isCatBoard
-        ? CATS.map(x=>'<a class="crumb-link" onclick="openBoard(\''+x.id+'\')">'+x.name+'</a>')
+        ? (isOshi(id)?OSHI_CATS:TALK_CATS).map(x=>'<a class="crumb-link" onclick="openBoard(\''+x.id+'\')">'+x.name+'</a>')
         : (regB?regB.prefs.map(p=>'<a class="crumb-link" onclick="openBoard(\''+p+'\')">'+p+'</a>'):[]),
       boardName:'<a class="crumb-link" onclick="refreshBoard(\''+id+'\')">'+boardName+'</a>'
     };
@@ -2038,6 +2050,7 @@
     document.getElementById('main').classList.remove('home-my');
     renderNav();
     toggleCompose(false);
+    setOshiForm(isOshi(id));
     setTagPanel(CATS.some(c=>c.id===id) || window.innerWidth <= 820);
     renderPosts(); fetchPosts(id);
     updateTagPanelPosition();
@@ -2216,7 +2229,7 @@
     const p=postsOf(cur).find(x=>x.no===no); if(!p) return;
     goState({v:'post',id:cur,no:no});
     const nm=p.name||'名無しさん';
-    const tagHtml = (p.tag || '').split(',').map(t => {
+    const tagHtml = (p.tag || '').split(',').filter(Boolean).map(t => {
       const tg = TAGS[t] || {name: esc(t), bg: '#eee', fg: '#555'};
       return `<span class="tag" style="background:${tg.bg};color:${tg.fg}">${tg.name}</span>`;
     }).join(' ');
@@ -2244,7 +2257,8 @@
       </div>
       <h3 class="dtitle">${esc(p.title||'（無題）')}</h3>
       <div class="dmeta"><span class="dwho">${esc(nm)}</span>${prof}</div>
-      <div class="dbody">${esc(p.body||'（本文なし）')}</div>
+      <div class="dbody">${isOshi(p.area)?linkX(esc(p.body||'')):esc(p.body||'（本文なし）')}</div>
+      ${isOshi(p.area)?'<div id="xEmbeds"></div>':''}
       ${imgHtml}
       <div class="drc">${actions}</div>
     </div>${replyHtml}`;
@@ -2252,6 +2266,7 @@
     document.getElementById('detailView').classList.remove('hidden');
     window.scrollTo({top:0,behavior:'smooth'});
     if(isCat) loadReplies(p.no);
+    if(isOshi(p.area)) showXPosts(p.body||'');
   }
   let replyPostNo=null;
   async function loadReplies(postId){
@@ -2430,6 +2445,8 @@
     const title=titleEl.value.trim(), body=bodyEl.value.trim();
     if(!title && !body){ titleEl.focus(); titleEl.style.borderColor='var(--amber)'; return; }
     titleEl.style.borderColor='';
+    const oshi=isOshi(cur);
+    if(oshi && !body.match(X_URL)){ toast('推しのXのURL（https://x.com/…）を本文に入れてください。'); bodyEl.focus(); return; }
     
     // Upload image if selected
     let imageUrl = null;
@@ -2465,9 +2482,9 @@
     const selectedTags = [tagEl.value, tagSub1El.value].filter(Boolean);
     const uniqueTags = [...new Set(selectedTags)];
     const tagValue = uniqueTags.join(',');
-    const payload={ area:cur, tag:tagValue, title:title||body.slice(0,15),
+    const payload={ area:cur, tag:oshi?'':tagValue, title:title||body.slice(0,15),
       name:nameEl.value.trim(), prof:profEl.value.trim(),
-      contact_email:(emailEl.value||'').trim()||null,
+      contact_email:oshi?null:((emailEl.value||'').trim()||null),
       del_pw:(delEl.value||'').trim()||null, body, image_url:imageUrl };
     try {
       const r=await fetch(SUPA_URL+'/rest/v1/posts?select=id,area,tag,title,name,prof,body,image_url,created_at',
@@ -2511,6 +2528,48 @@
       if(rows&&rows[0]) openBoard(rows[0].area); else toast('見つかりませんでした。');
     }catch(e){ toast('検索でエラーが発生しました。'); }
   }
+  // 「NEW!」。押すと消える。押さなくても14日で消える
+  function newBadge(key){
+    try{ if(localStorage.getItem(key)) return ''; }catch(e){}
+    if(Date.now() - new Date('2026-12-28T00:00:00+09:00').getTime() > 14*86400000) return '';
+    return '<span class="x-new">NEW!</span>';
+  }
+  function markSeen(key,a){
+    try{ localStorage.setItem(key,'1'); }catch(e){}
+    a.parentNode.querySelector('.x-new')?.remove();
+  }
+
+  // 本文のXのURL（投稿・アカウント）。URLは読み取った名前と番号から組み直す
+  const X_URL = /https?:\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com\/([A-Za-z0-9_]{1,15})(?:\/status\/(\d+))?(?![A-Za-z0-9_])(?:[\/?#][!-~]*)?/g;
+  function linkX(escaped){
+    return escaped.replace(X_URL,(m,user,id)=>{
+      const u='https://x.com/'+user+(id?'/status/'+id:'');
+      return '<a href="'+u+'" target="_blank" rel="noopener noreferrer">'+u+'</a>';
+    });
+  }
+  // 投稿のURLは、Xの投稿をその場に表示する（出せないときはリンクだけ残る）
+  function showXPosts(body){
+    const box=document.getElementById('xEmbeds'); if(!box) return;
+    const ids=[...new Set([...body.matchAll(X_URL)].map(m=>m[2]).filter(Boolean))].slice(0,4);
+    if(!ids.length) return;
+    const draw=()=>ids.forEach(id=>window.twttr.widgets.createTweet(id,box,{lang:'ja',dnt:true,align:'center'}));
+    if(window.twttr && window.twttr.widgets){ draw(); return; }
+    const sc=document.createElement('script');
+    sc.src='https://platform.twitter.com/widgets.js';
+    sc.onload=()=>window.twttr.ready(draw);
+    document.head.appendChild(sc);
+  }
+  // 推しの掲示板では、タグ・メール・写真の欄を隠して、ルールを出す
+  function setOshiForm(on){
+    const show=(el,v)=>{ if(el) el.style.display=v?'none':''; };
+    show(document.getElementById('cTag').closest('.crow'),on);
+    show(document.getElementById('cEmail'),on);
+    document.getElementById('cPhotoArea').style.display=on?'none':'flex';
+    document.getElementById('oshiRule').classList.toggle('hidden',!on);
+    document.getElementById('cBody').placeholder=on?'推しのXのURLと、ひとこと':'募集内容詳細';
+    if(on) clearSelectedPhoto();
+  }
+
   function openNoticeView(){
     goState({v:'notice'});
     document.getElementById('homeView').classList.add('hidden');
