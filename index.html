@@ -453,6 +453,14 @@
   .tbtn.primary{background:linear-gradient(145deg,var(--indigo),var(--indigo-ink));color:#fff;border:0}
   .tdiv{width:1px;height:18px;background:var(--border);margin:0 4px}
   .tablewrap{overflow-x:auto}
+  /* 推しの掲示板は一覧に写真をそのまま並べる */
+  .tablewrap.gallery{width:100%!important;max-width:960px!important;overflow:visible}
+  .tablewrap.gallery .posthead{display:none}
+  .tablewrap.gallery #posts{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,420px));justify-content:center;gap:12px;align-items:start;background:none;border:0}
+  .tablewrap.gallery #posts .empty{grid-column:1/-1}
+  .oshi-card{min-width:0;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:8px}
+  .oshi-head{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted)}
+  .oshi-head a{cursor:pointer}
   .posthead{display:grid;grid-template-columns:64px 74px 84px 280px 90px 100px 92px;gap:10px;padding:7px 12px;font-size:11px;font-weight:800;color:var(--muted);background:var(--surface-2);border:1px solid var(--border);border-radius:10px 10px 0 0;min-width:700px}
   .posts{background:var(--surface);border:1px solid var(--border);border-top:0;border-radius:0 0 var(--radius) var(--radius);
     box-shadow:var(--shadow);overflow:hidden;min-width:560px}
@@ -2196,9 +2204,11 @@
     const src=postsOf(cur).filter(p => p.no !== undefined);
     const filtered = tagFilter.size ? src.filter(p=>(p.tag||'').split(',').some(t=>tagFilter.has(t))) : src;
     const box=document.getElementById('posts');
+    box.closest('.tablewrap').classList.toggle('gallery', isOshi(cur));
     const cntEl=document.getElementById('cnt'); if(cntEl) cntEl.textContent=filtered.length;
     if(!filtered.length){ box.innerHTML=`<div class="empty">${loading?'読み込み中…':(tagFilter.size?'選んだタグの投稿はありません。':'まだ投稿がありません。最初のひとことを書いてみましょう。')}</div>`; syncBoardWidth(); return; }
     const ps=filtered.slice().sort((a,b)=> sortMode==='no' ? b.no-a.no : b.t-a.t);
+    if(isOshi(cur)){ renderGallery(box, ps); syncBoardWidth(); return; }
     box.innerHTML=ps.map(p=>{
       const fresh=(Date.now()-p.t)<10*MIN;
       const nm=p.name||'名無しさん';
@@ -2548,16 +2558,44 @@
     });
   }
   // 投稿のURLは、Xの投稿をその場に表示する（出せないときはリンクだけ残る）
-  function showXPosts(body){
-    const box=document.getElementById('xEmbeds'); if(!box) return;
-    const ids=[...new Set([...body.matchAll(X_URL)].map(m=>m[2]).filter(Boolean))].slice(0,4);
+  function xPostIds(body){
+    return [...new Set([...body.matchAll(X_URL)].map(m=>m[2]).filter(Boolean))].slice(0,4);
+  }
+  let xScript=null;
+  function withX(fn){
+    if(!xScript) xScript=new Promise((ok,ng)=>{
+      const sc=document.createElement('script');
+      sc.src='https://platform.twitter.com/widgets.js';
+      sc.onload=()=>window.twttr.ready(ok);
+      sc.onerror=()=>{ xScript=null; sc.remove(); ng(); };
+      document.head.appendChild(sc);
+    });
+    xScript.then(fn,()=>{});
+  }
+  function drawXPosts(box, ids){
     if(!ids.length) return;
-    const draw=()=>ids.forEach(id=>window.twttr.widgets.createTweet(id,box,{lang:'ja',dnt:true,align:'center'}));
-    if(window.twttr && window.twttr.widgets){ draw(); return; }
-    const sc=document.createElement('script');
-    sc.src='https://platform.twitter.com/widgets.js';
-    sc.onload=()=>window.twttr.ready(draw);
-    document.head.appendChild(sc);
+    withX(()=>ids.forEach(id=>window.twttr.widgets.createTweet(id,box,{lang:'ja',dnt:true,align:'center',conversation:'none'})));
+  }
+  function showXPosts(body){
+    const box=document.getElementById('xEmbeds'); if(box) drawXPosts(box, xPostIds(body));
+  }
+  // 画面に近づいたカードから順に読み込む
+  let galleryWatch=null;
+  function renderGallery(box, ps){
+    if(galleryWatch) galleryWatch.disconnect();
+    box.innerHTML=ps.map(p=>`<div class="oshi-card" data-no="${p.no}">
+        <div class="oshi-head"><a onclick="openPost(${p.no})">${esc(p.title||'（無題）')}</a><a onclick="openDelForm(${p.no})">🗑️ 削除</a></div>
+        <div class="oshi-x">${xPostIds(p.body||'').length?'':linkX(esc(p.body||''))}</div>
+      </div>`).join('');
+    const draw=card=>{
+      const p=ps.find(x=>String(x.no)===card.dataset.no);
+      if(p) drawXPosts(card.querySelector('.oshi-x'), xPostIds(p.body||''));
+    };
+    if(!window.IntersectionObserver){ box.querySelectorAll('.oshi-card').forEach(draw); return; }
+    galleryWatch=new IntersectionObserver(es=>es.forEach(e=>{
+      if(e.isIntersecting){ galleryWatch.unobserve(e.target); draw(e.target); }
+    }),{rootMargin:'400px'});
+    box.querySelectorAll('.oshi-card').forEach(c=>galleryWatch.observe(c));
   }
   // 推しの掲示板では、タグ・メール・写真の欄を隠して、ルールを出す
   function setOshiForm(on){
